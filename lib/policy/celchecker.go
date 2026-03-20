@@ -3,6 +3,7 @@ package policy
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/TecharoHQ/anubis/internal"
 	"github.com/TecharoHQ/anubis/internal/dns"
@@ -58,7 +59,20 @@ type CELRequest struct {
 
 func (cr *CELRequest) Parent() cel.Activation { return nil }
 
+func (cr *CELRequest) GetEffectiveURL() *url.URL {
+	originalURL := cr.Header.Get("X-Original-URI")
+	if originalURL == "" {
+		return cr.URL
+	}
+	url, error := url.Parse(originalURL)
+	if error != nil {
+		return cr.URL
+	}
+	return url
+}
+
 func (cr *CELRequest) ResolveName(name string) (any, bool) {
+	url := cr.GetEffectiveURL()
 	switch name {
 	case "remoteAddress":
 		return cr.Header.Get("X-Real-Ip"), true
@@ -71,9 +85,9 @@ func (cr *CELRequest) ResolveName(name string) (any, bool) {
 	case "userAgent":
 		return cr.UserAgent(), true
 	case "path":
-		return cr.URL.Path, true
+		return url.Path, true
 	case "query":
-		return expressions.URLValues{Values: cr.URL.Query()}, true
+		return expressions.URLValues{Values: url.Query()}, true
 	case "headers":
 		return expressions.HTTPHeaders{Header: cr.Header}, true
 	case "load_1m":
